@@ -90,18 +90,15 @@ class TestMainStatusAndDoctor:
         mock_ctx.assert_not_called()
         assert result == 0
 
-    def test_mcp_launch_still_uses_context_path(self, monkeypatch):
-        """Other mcp actions keep the full runtime initialization."""
-        monkeypatch.setattr("sys.argv", ["janus", "mcp", "launch", "mercury"])
-        fake_ctx = MagicMock()
-        fake_ctx.startup.return_value = True
+    def test_claude_dispatches_without_context_init(self, monkeypatch):
+        monkeypatch.setattr("sys.argv", ["janus", "claude", "mercury"])
 
-        with patch("Mentis.context.RuntimeContext", return_value=fake_ctx), \
-             patch("Faber.models.set_context"), \
-             patch("Janus.main.handle_mcp") as mock_mcp:
+        with patch("Mentis.context.RuntimeContext") as mock_ctx, \
+             patch("Janus.main.handle_ollama_launch_claude") as mock_claude:
             result = main.main()
 
-        mock_mcp.assert_called_once_with(["launch", "mercury"])
+        mock_claude.assert_called_once_with(["mercury"])
+        mock_ctx.assert_not_called()
         assert result == 0
 
 
@@ -184,8 +181,8 @@ class TestMainCommandDispatch:
 
     def test_mcp_dispatches_to_handle_mcp(self, monkeypatch):
         result, handler = self._run_with_mocked_context(
-            monkeypatch, ["janus", "mcp", "launch", "mercury"], "handle_mcp")
-        handler.assert_called_once_with(["launch", "mercury"])
+            monkeypatch, ["janus", "mcp", "frobnicate"], "handle_mcp")
+        handler.assert_called_once_with(["frobnicate"])
         assert result == 0
 
     def test_ask_dispatches_to_handle_ask(self, monkeypatch):

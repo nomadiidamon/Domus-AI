@@ -119,6 +119,42 @@ class TestCheckDependencies:
         assert 'python -m pip install --upgrade "example>=2"' in capsys.readouterr().out
 
 
+class TestCheckSingleDependency:
+    @staticmethod
+    def make_registry(status, *, version=None, version_specifier=None):
+        registry = DependencyRegistry()
+        registry.register(CustomDependency(
+            "claude",
+            lambda: CheckResult(status, status.value, version=version),
+            required=False,
+            version_specifier=version_specifier,
+        ))
+        return registry
+
+    def test_returns_false_when_dependency_is_not_registered(self):
+        with patch("Janus.doctor._build_checker", return_value=DependencyRegistry()):
+            assert doctor.check_single_dependency("claude") is False
+
+    def test_returns_false_when_registered_dependency_is_missing(self):
+        registry = self.make_registry(DependencyStatus.MISSING)
+        with patch("Janus.doctor._build_checker", return_value=registry):
+            assert doctor.check_single_dependency("claude") is False
+
+    def test_returns_true_when_registered_dependency_is_satisfied(self):
+        registry = self.make_registry(DependencyStatus.SATISFIED)
+        with patch("Janus.doctor._build_checker", return_value=registry):
+            assert doctor.check_single_dependency("claude") is True
+
+    def test_returns_false_when_version_does_not_match_registered_constraint(self):
+        registry = self.make_registry(
+            DependencyStatus.SATISFIED,
+            version="1.0",
+            version_specifier=">=2.0",
+        )
+        with patch("Janus.doctor._build_checker", return_value=registry):
+            assert doctor.check_single_dependency("claude") is False
+
+
 class TestCheckOllamaServerRunning:
     def test_true_when_urlopen_succeeds(self):
         with patch("urllib.request.urlopen", return_value=MagicMock()):

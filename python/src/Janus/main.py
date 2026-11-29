@@ -21,6 +21,7 @@ from Faber.models import (
 )
 from Faber.messaging import Message, chat as chat_with_model, generate
 from Janus.doctor import full_diagnostic
+from Janus.doctor import check_single_dependency, full_diagnostic
 from DomusEvents import EventType, initialize_bus, publish_event, shutdown_bus
 
 logger = get_log_category(__name__)
@@ -77,9 +78,13 @@ COMMANDS:
 
     doctor              Run diagnostic checks on your setup
                         Example: python -m Janus doctor
+
+    claude <model>      Launch Claude Code via Ollama
+                        Example: python -m Janus claude qwen3.5
+                        Add --yes to skip confirmation.
     
     mcp <action>        Manage MCP server and profiles
-                        Example: python -m Janus mcp enable <server>
+                        Example: python -m Janus mcp tools Mercury
     
     help                Show this help message
 
@@ -91,8 +96,9 @@ EXAMPLES:
     python -m Janus chat mercury         # Interactive conversation
     python -m Janus history              # Recall saved chat history
     python -m Janus doctor               # Diagnose setup issues
+    python -m Janus claude qwen3.5       # Launch Claude Code via Ollama
 
-For more information, visit: https://github.com/nomadiidamon/Local-AI-Runtime
+For more information, visit: https://github.com/nomadiidamon/Domus-AI
 """
     print(help_text)
 
@@ -791,19 +797,17 @@ def handle_mcp(args: list) -> None:
     if len(args) < 1:
         handle_action(Fail("'mcp' command requires an action"), logger)
         print("Usage: python -m Janus mcp <action> [options]")
-        print("Example: python -m Janus mcp launch mercury")
+        print("Example: python -m Janus mcp tools Mercury")
         sys.exit(1)
     
     action = args[0].lower()
     logger.info(f"MCP action: {action}")
     
-    if action == "launch":
-        handle_mcp_launch(args[1:])
-    elif action == "tools":
+    if action == "tools":
         handle_mcp_tools(args[1:])
     else:
         handle_action(Warn("MCP functionality not yet fully implemented:", action), logger)
-        # TODO: Implement other MCP functionality
+        # @todo: Implement other MCP functionality
  
 def handle_mcp_tools(args: list) -> None:
     """Handle listing the MCP tools a model's profile permits."""
@@ -832,17 +836,19 @@ def handle_mcp_tools(args: list) -> None:
         handle_action(Fail("Error:", e), logger)
         sys.exit(1)
  
-def handle_mcp_launch(args: list) -> None:
+def handle_ollama_launch_claude(args: list) -> None:
     """
     Handle launching Claude Code via Ollama.
-
-    @todo: Rename function to reflect it only launching Claude Code
     """
     if len(args) < 1:
-        handle_action(Fail("'mcp launch' requires a model name"), logger)
-        print("Usage: python -m Janus mcp launch <model> [--yes]")
-        print("Example: python -m Janus mcp launch qwen3.5")
-        print("Example: python -m Janus mcp launch gemma4:cloud --yes")
+        handle_action(Fail("'claude' requires a model name"), logger)
+        print("Usage: python -m Janus claude <model> [--yes]")
+        print("Example: python -m Janus claude qwen3.5")
+        print("Example: python -m Janus claude gemma4:cloud --yes")
+        sys.exit(1)
+
+    if not check_single_dependency("claude"):
+        handle_action(Fail("Claude Code CLI is not installed or does not meet its required version."), logger)
         sys.exit(1)
     
     model = args[0]
@@ -911,6 +917,9 @@ def main() -> int:
         elif command == "mcp" and args and args[0].lower() == "tools":
             # Read-only config query - no RuntimeContext needed
             handle_mcp_tools(args[1:])
+        elif command == "claude":
+            # Ollama's Claude Code integration does not need a Janus runtime context
+            handle_ollama_launch_claude(args)
         else:
             ctx = None
             bus_running = False

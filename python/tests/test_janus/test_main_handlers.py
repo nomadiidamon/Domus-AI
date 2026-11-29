@@ -1,7 +1,7 @@
 """
 Tests for Janus/main.py's individual command handlers (handle_start,
 handle_stop, handle_status, handle_build, handle_doctor, handle_mcp,
-handle_mcp_launch).
+handle_ollama_launch_claude).
 
 Every handler is tested by mocking the functions it calls into (Faber,
 Janus.doctor, Hestia) rather than letting any of them run for real -
@@ -1161,15 +1161,17 @@ class TestHandleDoctor:
 
 
 class TestHandleMcp:
-    def test_exits_1_when_no_action_given(self):
+    def test_exits_1_when_no_action_given(self, capsys):
         with pytest.raises(SystemExit) as exc_info:
             main.handle_mcp([])
         assert exc_info.value.code == 1
+        assert "mcp tools Mercury" in capsys.readouterr().out
 
-    def test_dispatches_launch_action(self):
-        with patch("Janus.main.handle_mcp_launch") as mock_launch:
+    def test_launch_action_is_not_supported(self, capsys):
+        with patch("Janus.main.handle_ollama_launch_claude") as mock_launch:
             main.handle_mcp(["launch", "mercury"])
-        mock_launch.assert_called_once_with(["mercury"])
+        mock_launch.assert_not_called()
+        assert "not yet fully implemented" in capsys.readouterr().out
 
     def test_dispatches_tools_action(self):
         with patch("Janus.main.handle_mcp_tools") as mock_tools:
@@ -1216,28 +1218,43 @@ class TestHandleMcpTools:
         assert exc_info.value.code == 1
 
 
-class TestHandleMcpLaunch:
+class TestHandleOllamaLaunchClaude:
     def test_exits_1_when_no_model_given(self):
         with pytest.raises(SystemExit) as exc_info:
-            main.handle_mcp_launch([])
+            main.handle_ollama_launch_claude([])
         assert exc_info.value.code == 1
+
+    def test_exits_1_when_claude_cli_is_missing(self, capsys):
+        with patch("Janus.main.check_single_dependency", return_value=False) as mock_check, \
+             patch("Faber.claude_service.ollama_launch_claude") as mock_launch:
+            with pytest.raises(SystemExit) as exc_info:
+                main.handle_ollama_launch_claude(["mercury"])
+
+        assert exc_info.value.code == 1
+        mock_check.assert_called_once_with("claude")
+        mock_launch.assert_not_called()
+        assert "Claude Code CLI is not installed" in capsys.readouterr().out
 
     def test_launches_claude_with_model(self):
         fake_process = MagicMock(pid=42)
-        with patch("Faber.claude_service.ollama_launch_claude", return_value=fake_process) as mock_launch:
-            main.handle_mcp_launch(["mercury"])
+        with patch("Janus.main.check_single_dependency", return_value=True) as mock_check, \
+             patch("Faber.claude_service.ollama_launch_claude", return_value=fake_process) as mock_launch:
+            main.handle_ollama_launch_claude(["mercury"])
+        mock_check.assert_called_once_with("claude")
         mock_launch.assert_called_once_with("mercury", auto_yes=False)
 
     def test_passes_auto_yes_flag(self):
         fake_process = MagicMock(pid=42)
-        with patch("Faber.claude_service.ollama_launch_claude", return_value=fake_process) as mock_launch:
-            main.handle_mcp_launch(["mercury", "--yes"])
+        with patch("Janus.main.check_single_dependency", return_value=True), \
+             patch("Faber.claude_service.ollama_launch_claude", return_value=fake_process) as mock_launch:
+            main.handle_ollama_launch_claude(["mercury", "--yes"])
         mock_launch.assert_called_once_with("mercury", auto_yes=True)
 
     def test_exits_1_on_runtime_error(self):
-        with patch("Faber.claude_service.ollama_launch_claude", side_effect=RuntimeError("not installed")):
+        with patch("Janus.main.check_single_dependency", return_value=True), \
+             patch("Faber.claude_service.ollama_launch_claude", side_effect=RuntimeError("not installed")):
             with pytest.raises(SystemExit) as exc_info:
-                main.handle_mcp_launch(["mercury"])
+                main.handle_ollama_launch_claude(["mercury"])
         assert exc_info.value.code == 1
 
 

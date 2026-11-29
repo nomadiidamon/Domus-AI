@@ -25,12 +25,12 @@ Run `janus help` (or `python -m Janus help`) to print built-in usage. The implem
 | `history --facts` | Show remembered user facts. |
 | `doctor` | Run dependency, Ollama, model, and MCP configuration checks. |
 | `mcp tools <model>` | Show profile permissions without starting the runtime context. |
-| `mcp launch <model> [--yes]` | Launch Claude Code via `ollama launch claude`; `--yes` passes confirmation through. |
+| `claude <model> [--yes]` | Launch Claude Code via `ollama launch claude`; `--yes` passes confirmation through. |
 | `help` | Print CLI usage. |
 
 `--root <path>` is a global suggestion for the host project root. For commands that initialize a context, Janus still asks for confirmation unless that directory is already initialized or the command is running non-interactively. The history command reads the current directory's host project state and does not accept `--root` as a history filter.
 
-The built-in help text currently shows an `mcp enable` example, but there is no CLI implementation for that action. MCP permissions can be managed through the Custos API; Janus CLI currently implements only `mcp tools` and `mcp launch`.
+MCP permissions can be managed through the Custos API; Janus CLI currently implements `mcp tools`. Claude Code is launched separately with the top-level `claude` command.
 
 ### Interactive chat
 
@@ -51,7 +51,7 @@ The `/note`, `/remember`, `/condense`, and `/history` controls require a bound r
 
 ### Dispatch and recording
 
-`status`, `doctor`, `list`, `history`, and `mcp tools` use read-only paths and do not initialize a new runtime context. Commands that need runtime state initialize Mentis, bind it to Faber, and start the Mercurius bus; Janus publishes paired startup/shutdown events. CLI `ask` and `chat` record messages to AIMemory when a context is available.
+`status`, `doctor`, `list`, `history`, and `mcp tools` use read-only paths and do not initialize a new runtime context. The top-level `claude` command also runs without a Janus runtime context. Commands that need runtime state initialize Mentis, bind it to Faber, and start the Mercurius bus; Janus publishes paired startup/shutdown events. CLI `ask` and `chat` record messages to AIMemory when a context is available.
 
 ## Configuration
 

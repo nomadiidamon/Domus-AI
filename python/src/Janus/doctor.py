@@ -57,6 +57,15 @@ def check_dependencies() -> Tuple[bool, Dict[str, bool]]:
 
     return report.healthy, status
 
+def check_single_dependency(name: str) -> bool:
+    """Check one registered dependency, including its declared version constraint."""
+    registry = _build_checker()
+    if name not in registry.dependencies:
+        return False
+
+    result = Doctor(registry).run(names=[name]).dependencies.get(name)
+    return result is not None and result.is_satisfied
+
 def _install_instructions(name: str, kind: str, version_specifier: str | None) -> str:
     if kind == "python_package":
         return f'python -m pip install --upgrade "{name}{version_specifier or ""}"'
