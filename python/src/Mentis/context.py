@@ -12,6 +12,7 @@ Serves as the central state store for the entire runtime.
 import os
 import json
 from utils import configure_logging, get_log_category
+from errors import Fail, Success, handle_action, handle_result
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Set
@@ -362,17 +363,16 @@ class RuntimeContext:
                     }
                 )
 
-                logger.info("Runtime context startup complete")
+                handle_result(Success("Runtime context startup complete", value=True), logger)
                 return True
 
             except RuntimeError as e:
                 # Covers user cancellation and invalid paths
-                logger.error(f"Startup aborted: {e}")
-                print(f"\n[X] {e}")
+                handle_action(Fail("Startup aborted:", e), logger)
                 return False
 
             except Exception as e:
-                logger.error(f"Error during startup: {e}")
+                handle_result(e, logger, context="Error during startup")
                 self.log_event(ContextEventType.ERROR, f"Startup error: {str(e)}")
                 return False    
           
@@ -407,11 +407,11 @@ class RuntimeContext:
                     }
                 )
                 
-                logger.info("Runtime context shutdown complete")
+                handle_result(Success("Runtime context shutdown complete", value=True), logger)
                 return True
                 
             except Exception as e:
-                logger.error(f"Error during shutdown: {e}")
+                handle_result(e, logger, context="Error during shutdown")
                 return False
     
     def _detect_hardware(self):
@@ -497,11 +497,11 @@ class RuntimeContext:
                     {'model_name': model_name, 'metadata': metadata}
                 )
                 
-                logger.info(f"Model registered: {model_name}")
+                handle_result(Success(f"Model registered: {model_name}", value=model_name), logger)
                 return True
                 
             except Exception as e:
-                logger.error(f"Error loading model {model_name}: {e}")
+                handle_result(e, logger, context=f"Error loading model {model_name}")
                 self.log_event(
                     ContextEventType.ERROR,
                     f"Error loading model {model_name}: {str(e)}"
@@ -528,7 +528,7 @@ class RuntimeContext:
                     {'model_name': model_name}
                 )
                 
-                logger.info(f"Model unloaded: {model_name}")
+                handle_result(Success(f"Model unloaded: {model_name}", value=model_name), logger)
                 return True
             return False
     
@@ -720,14 +720,14 @@ class RuntimeContext:
                 with open(config_file, 'r') as f:
                     config_data = json.load(f)
                 self._restore_config(config_data)
-                logger.info(f"Loaded saved config from {config_file}")
+                handle_result(Success(f"Loaded saved config from {config_file}", value=config_data), logger)
 
             memory_file = self.memory_dir / "ai_memory.json"
             if memory_file.exists():
                 with open(memory_file, 'r') as f:
                     memory_data = json.load(f)
                 self._restore_memory(memory_data)
-                logger.info(f"Loaded saved AI memory from {memory_file}")
+                handle_result(Success(f"Loaded saved AI memory from {memory_file}", value=memory_data), logger)
 
         except Exception as e:
             logger.warning(f"Error loading saved state: {e}")
@@ -778,10 +778,10 @@ class RuntimeContext:
                     indent=2
                 )
             
-            logger.info("Runtime state saved to disk")
+            handle_result(Success("Runtime state saved to disk", value=True), logger)
             
         except Exception as e:
-            logger.error(f"Error saving state: {e}")
+            handle_result(e, logger, context="Error saving state")
     
     def export_state(self) -> Dict[str, Any]:
         """Export complete runtime state."""

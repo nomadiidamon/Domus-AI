@@ -24,6 +24,7 @@ this pipe. See mcp/confirmation.py.
 
 import json
 from utils import get_log_category
+from errors import Success, handle_result
 import subprocess
 import threading
 from pathlib import Path
@@ -120,7 +121,13 @@ class MCPClient:
             self.close()
             raise
 
-        logger.info(f"MCP server '{self.server_name}' started (pid {self._process.pid})")
+        handle_result(
+            Success(
+                f"MCP server '{self.server_name}' started (pid {self._process.pid})",
+                value=self._process,
+            ),
+            logger,
+        )
 
     def close(self) -> None:
         """Terminate the subprocess, if running. Safe to call more than once."""
@@ -140,7 +147,10 @@ class MCPClient:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
-        logger.info(f"MCP server '{self.server_name}' stopped")
+        handle_result(
+            Success(f"MCP server '{self.server_name}' stopped", value=process),
+            logger,
+        )
 
     def __enter__(self) -> "MCPClient":
         self.start()

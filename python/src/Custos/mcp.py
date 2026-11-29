@@ -34,6 +34,7 @@ future work.
 
 import json
 from utils import get_log_category
+from errors import Success, handle_result
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
@@ -174,7 +175,10 @@ class MCPManager:
             return False
 
         self._enabled.setdefault(agent.lower(), set()).add(server)
-        logger.info(f"Enabled MCP server '{server}' for agent '{agent}'")
+        handle_result(
+            Success(f"Enabled MCP server '{server}' for agent '{agent}'", value=True),
+            logger,
+        )
         return True
 
     def disable(self, agent: str, server: str) -> bool:

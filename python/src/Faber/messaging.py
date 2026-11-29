@@ -9,6 +9,7 @@ Messaging to and from models via Ollama's HTTP API (stdlib urllib only).
 
 import json
 from utils import get_log_category
+from errors import Success, handle_result
 import re
 import urllib.error
 import urllib.request
@@ -176,9 +177,13 @@ def _parse_chat_response(payload: dict, model: str,
     if tool_calls is None and tools_offered:
         fallback = _extract_fallback_tool_calls(content)
         if fallback:
-            logger.info(
-                f"Model '{model}' returned tool call(s) as text instead of native "
-                f"tool_calls - recovered {len(fallback)} via fallback parsing"
+            handle_result(
+                Success(
+                    f"Model '{model}' returned tool call(s) as text instead of native "
+                    f"tool_calls - recovered {len(fallback)} via fallback parsing",
+                    value=fallback,
+                ),
+                logger,
             )
             tool_calls = fallback
             # The call itself is consumed by the fallback parse - don't
@@ -360,7 +365,13 @@ def chat(
         _record_conversation(model, messages, response.message)
         _record_tool_trace(model, tool_trace)
     
-    logger.info(f"Chat with '{model}' completed ({response.eval_count} eval tokens, {iterations} tool round(s))")
+    handle_result(
+        Success(
+            f"Chat with '{model}' completed ({response.eval_count} eval tokens, {iterations} tool round(s))",
+            value=response,
+        ),
+        logger,
+    )
     return response
 
 
@@ -418,5 +429,11 @@ def generate(
     if record:
         _record_conversation(model, outbound, response.message)
 
-    logger.info(f"Generate with '{model}' completed ({response.eval_count} eval tokens)")
+    handle_result(
+        Success(
+            f"Generate with '{model}' completed ({response.eval_count} eval tokens)",
+            value=response,
+        ),
+        logger,
+    )
     return response

@@ -8,10 +8,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+from errors import Fail, Pass, Warn, handle_action
 from Hestia.software.dependency import DependencyKind
 from Hestia.software.installer import (
     InstallActionStatus, InstallAuthorization, InstallOutcome, InstallRequest, Installer,
 )
+from utils import get_log_category
+
+logger = get_log_category(__name__)
 
 if __package__:
     from .requirements import build_registry as _build_checker
@@ -71,7 +75,11 @@ def check_and_repair(auto_repair: bool = True) -> tuple[bool, dict]:
                 report = installer.execute(plan, authorization)
                 for action in report.actions:
                     success = action.status == InstallActionStatus.SUCCEEDED
-                    print(f"  {'[OK]' if success else '[X]'} {action.dependency_name}: {action.message}")
+                    action_status = (
+                        Pass(f"{action.dependency_name}:", action.message)
+                        if success else Fail(f"{action.dependency_name}:", action.message)
+                    )
+                    handle_action(action_status, logger)
                     if not success:
                         failed_actions.add(action.dependency_name)
                 results.update(report.rechecks)
@@ -89,10 +97,10 @@ def _print_check_results(results: dict) -> None:
     for name, result in results.items():
         if result.is_satisfied:
             version = f"  ({result.version})" if result.version else ""
-            print(f"  [OK] {name}{version}")
+            handle_action(Pass(f"{name}{version}"), logger)
         else:
-            marker = "[X]" if result.required else "[!]"
-            print(f"  {marker} {name}: {result.message}")
+            status = Fail(f"{name}:", result.message) if result.required else Warn(f"{name}:", result.message)
+            handle_action(status, logger)
             if result.kind == DependencyKind.PYTHON_PACKAGE:
                 print(f'     -> python -m pip install --upgrade "{name}{result.version_specifier or ""}"')
             else:
@@ -112,10 +120,10 @@ def run_install(auto_repair: bool = True) -> bool:
     print("[SUMMARY] Installation Summary")
     print("=" * 50)
     if all_ok:
-        print("[OK] All required runtime dependencies are satisfied.")
+        handle_action(Pass("All required runtime dependencies are satisfied."), logger)
         print('  Install the editable development package with: python python/install.py')
         print("  Run: python -m Janus help")
     else:
-        print("[X] Some required dependencies are not satisfied.")
+        handle_action(Fail("Some required dependencies are not satisfied."), logger)
         print("  Follow the instructions above, then re-run python python/install.py")
     return all_ok

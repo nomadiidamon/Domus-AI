@@ -22,6 +22,7 @@ Approval is resolved in this order:
 """
 
 from utils import get_log_category
+from errors import Success, handle_result
 import os
 import sys
 
@@ -78,7 +79,10 @@ def require_user_approval(description: str, path: str) -> None:
         PermissionError: If the human did not approve.
     """
     if is_preapproved(path):
-        logger.info(f"Pre-approved via {_APPROVED_ENV_VAR}: {path}")
+        handle_result(
+            Success(f"Pre-approved via {_APPROVED_ENV_VAR}: {path}", value=path),
+            logger,
+        )
         return
 
     if not request_confirmation(
@@ -89,4 +93,7 @@ def require_user_approval(description: str, path: str) -> None:
             f"Pre-approve via {_APPROVED_ENV_VAR} for non-interactive use."
         )
 
-    logger.info(f"User approved: {description} ({path})")
+    handle_result(
+        Success(f"User approved: {description} ({path})", value=path),
+        logger,
+    )

@@ -4,6 +4,7 @@ Checks for all needed dependencies: Python, Ollama, Claude, Git, Models, MCP val
 """
 import subprocess
 from utils import get_log_category
+from errors import Fail, Pass, Warn, handle_action
 import urllib.request
 import urllib.error
 from typing import Dict, List, Tuple
@@ -32,14 +33,14 @@ def check_dependencies() -> Tuple[bool, Dict[str, bool]]:
 
     for name, result in results.items():
         if result.is_satisfied:
-            print(f"[OK] {name}: {result.version or result.message}")
+            handle_action(Pass(f"{name}:", result.version or result.message), logger)
         elif not result.required:
-            print(f"[!] {name}: {result.message} (optional)")
+            handle_action(Warn(f"{name}:", result.message, "(optional)"), logger)
         else:
-            print(f"[X] {name}: {result.message}")
+            handle_action(Fail(f"{name}:", result.message), logger)
 
     if not report.healthy:
-        print("\n[!] REQUIRED dependencies missing:")
+        handle_action(Fail("REQUIRED dependencies missing:"), logger)
         for name, result in results.items():
             if result.required and not result.is_satisfied:
                 print(f"  - {name} -- {_install_instructions(name, result.kind.value, result.version_specifier)}")
@@ -49,7 +50,7 @@ def check_dependencies() -> Tuple[bool, Dict[str, bool]]:
         if not result.is_satisfied and not result.required
     ]
     if missing_optional:
-        print("\n[!] OPTIONAL dependencies missing:")
+        handle_action(Warn("OPTIONAL dependencies missing:"), logger)
         for name in missing_optional:
             result = results[name]
             print(f"  - {name} -- {_install_instructions(name, result.kind.value, result.version_specifier)}")
@@ -93,9 +94,8 @@ def check_models() -> Tuple[bool, List[str]]:
     print("-" * 50)
     
     if not _check_ollama_server_running():
-        print("[!] Ollama server is not running -- cannot list models")
+        handle_action(Warn("Ollama server is not running", post_message="-- cannot list models"), logger)
         print("  Start it with:  ollama serve")
-        logger.warning(f"Ollama server unreachable at {OLLAMA_API_BASE}")
         return False, []
 
     try:
@@ -107,8 +107,7 @@ def check_models() -> Tuple[bool, List[str]]:
         )
         
         if result.returncode != 0:
-            print("[!] Could not list Ollama models")
-            logger.warning(f"Ollama list failed: {result.stderr}")
+            handle_action(Warn("Could not list Ollama models", values=result.stderr), logger)
             return False, []
         
         models = []
@@ -118,24 +117,23 @@ def check_models() -> Tuple[bool, List[str]]:
                 if line.strip():
                     model_name = line.split()[0]
                     models.append(model_name)
-                    print(f"[OK] Found model: {model_name}")
+                    handle_action(Pass("Found model:", model_name), logger)
         
         if not models:
-            print("[!] No models installed")
+            handle_action(Warn("No models installed"), logger)
             print("Run 'ollama pull <model>' to download a model")
             return False, []
         
         return True, models
         
     except FileNotFoundError:
-        print("[X] Ollama not found - cannot check models")
+        handle_action(Fail("Ollama not found", post_message="- cannot check models"), logger)
         return False, []
     except subprocess.TimeoutExpired:
-        print("[!] Ollama check timed out")
+        handle_action(Warn("Ollama check timed out"), logger)
         return False, []
     except Exception as e:
-        print(f"[X] Error checking models: {e}")
-        logger.error(f"Error checking models: {e}")
+        handle_action(Fail("Error checking models:", e), logger)
         return False, []
 
 def check_mcp() -> Tuple[bool, Dict]:
@@ -155,8 +153,7 @@ def check_mcp() -> Tuple[bool, Dict]:
         config_file = mcp_path / "servers.json"
         
         if not config_file.exists():
-            print("[!] MCP configuration not found")
-            logger.warning(f"MCP servers.json not found at {config_file}")
+            handle_action(Warn("MCP configuration not found", values=config_file), logger)
             return False, {}
         
         import json
@@ -164,28 +161,26 @@ def check_mcp() -> Tuple[bool, Dict]:
             config = json.load(f)
         
         if not config:
-            print("[!] No MCP servers configured")
+            handle_action(Warn("No MCP servers configured"), logger)
             return False, config
         
-        print(f"[OK] Found {len(config)} MCP server(s) configured")
+        handle_action(Pass("Found MCP server(s) configured:", len(config)), logger)
         for server in config:
             print(f"  - {server}")
         
         return True, config
         
     except ImportError:
-        logger.error("Could not import paths module")
+        handle_action(Fail("Could not import paths module"), logger)
         return False, {}
     except FileNotFoundError:
-        print("[!] MCP configuration not found")
+        handle_action(Warn("MCP configuration not found"), logger)
         return False, {}
     except json.JSONDecodeError as e:
-        print(f"[X] Invalid MCP configuration: {e}")
-        logger.error(f"MCP config JSON error: {e}")
+        handle_action(Fail("Invalid MCP configuration:", e), logger)
         return False, {}
     except Exception as e:
-        print(f"[X] Error checking MCP: {e}")
-        logger.error(f"Error checking MCP: {e}")
+        handle_action(Fail("Error checking MCP:", e), logger)
         return False, {}
 
 def full_diagnostic() -> bool:
@@ -213,16 +208,23 @@ def full_diagnostic() -> bool:
     print("\n" + "=" * 50)
     print("[SUMMARY] Diagnostic Summary")
     print("=" * 50)
-    print(f"Dependencies: {'[OK]' if deps_ok else '[X] FAILED'}")
-    print(f"Models: {'[OK]' if models_ok else '[!] WARNING'}")
-    print(f"MCP Config: {'[OK]' if mcp_ok else '[!] WARNING'}")
+    handle_action(
+        Pass("Dependencies", post_message="passed")
+        if deps_ok else Fail("Dependencies", post_message="FAILED"), logger,
+    )
+    handle_action(
+        Pass("Models", post_message="passed")
+        if models_ok else Warn("Models", post_message="WARNING"), logger,
+    )
+    handle_action(
+        Pass("MCP Config", post_message="passed")
+        if mcp_ok else Warn("MCP Config", post_message="WARNING"), logger,
+    )
     print("=" * 50)
     
     if deps_ok:
-        print("\n[OK] Your environment is ready to use!")
-        logger.info("Diagnostic completed - environment is ready")
+        handle_action(Pass("Your environment is ready to use!"), logger)
         return True
     else:
-        print("\n[X] Please fix the issues above before using the runtime")
-        logger.error("Diagnostic completed - environment has issues")
+        handle_action(Fail("Please fix the issues above before using the runtime"), logger)
         return False

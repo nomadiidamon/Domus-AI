@@ -3,18 +3,16 @@ Handles all AI Runtime commands. Should be the main entry point for the CLI.
 
 @todo: Switch to using argparse for command-line argument parsing
 @todo: Abstract handlers into separate modules for better maintainability
-@todo: Abstract Error handling into utils.py to reuse across modules
-@todo: Abstract handle_chat PrintColor handling into utils.py for consistency
 @todo: Create a dispatch table for commands to simplify command handling and improve maintainability.
 @todo: Add a progress tracker for long-running operations like model building and pulling
 """
 import itertools
 import sys
 from utils import get_log_category
+from errors import Fail, Pass, Warn, handle_action
 import threading
 import time
 from typing import Optional
-from unittest import result
 
 from Faber.ollama_service import start_ollama, stop_ollama
 from Faber.session import stop_session, get_status, get_all_sessions
@@ -102,7 +100,7 @@ For more information, visit: https://github.com/nomadiidamon/Local-AI-Runtime
 def handle_start(args: list) -> None:
     """Handle the 'start' command."""
     if len(args) < 1:  # <- VALIDATION
-        logger.error("'start' command requires a model name")
+        handle_action(Fail("'start' command requires a model name"), logger)
         print("Usage: python -m Janus start <model>")
         sys.exit(1)  # <- PROPER EXIT
     
@@ -116,17 +114,14 @@ def handle_start(args: list) -> None:
         
         # Now start the model
         start_model(model)
-        logger.info(f"Model '{model}' started successfully")
-        print(f"[OK] Model '{model}' is running")  # <- USER FEEDBACK
+        handle_action(Pass(f"Model '{model}' is running"), logger)
         publish_event(EventType.MODEL_LOADED, source="janus", payload={"model": model})
         
     except RuntimeError as e:
-        logger.error(f"Failed to start model: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
     except Exception as e:
-        logger.error(f"Unexpected error starting model: {e}")
-        print(f"[X] Unexpected error: {e}")
+        handle_action(Fail("Unexpected error:", e), logger)
         sys.exit(1)
        
 def handle_stop(args: list) -> None:
@@ -137,24 +132,20 @@ def handle_stop(args: list) -> None:
             model = args[0]
             logger.info(f"Stopping model: {model}")
             if stop_model(model):
-                logger.info(f"Model '{model}' stopped successfully")
-                print(f"[OK] Model '{model}' stopped")
+                handle_action(Pass(f"Model '{model}' stopped"), logger)
                 publish_event(EventType.MODEL_UNLOADED, source="janus", payload={"model": model})
             else:
-                logger.warning(f"Model '{model}' was not running")
-                print(f"[!] Model '{model}' was not running")
+                handle_action(Warn(f"Model '{model}' was not running"), logger)
         else:
             # Stop all active sessions, then the Ollama server itself
             logger.info("Stopping all models and Ollama server")
             for session_name in list(get_all_sessions().keys()):
                 stop_session(session_name)
             stop_ollama()
-            logger.info("All models stopped")
-            print("[OK] All models and Ollama server stopped")
+            handle_action(Pass("All models and Ollama server stopped"), logger)
             
     except Exception as e:
-        logger.error(f"Error stopping model: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
 
 def handle_status() -> None:
@@ -199,7 +190,7 @@ Started: {session['started']}
 def handle_build(args: list) -> None:
     """Handle the 'build' command."""
     if len(args) < 1:
-        logger.error("'build' command requires a model name")
+        handle_action(Fail("'build' command requires a model name"), logger)
         print("Usage: python -m Janus build <model>")
         print("Example: python -m Janus build mercury")
         sys.exit(1)
@@ -234,18 +225,16 @@ def handle_build(args: list) -> None:
 
     try:
         build_model(model, progress=show_progress)
-        logger.info(f"Model '{model}' built successfully")
-        print(f"[OK] Model '{model}' built successfully")
+        handle_action(Pass(f"Model '{model}' built successfully"), logger)
         
     except Exception as e:
-        logger.error(f"Failed to build model: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
 
 def handle_pull(args: list) -> None:
     """Handle the 'pull' command."""
     if len(args) < 1:
-        logger.error("'pull' command requires a model name")
+        handle_action(Fail("'pull' command requires a model name"), logger)
         print("Usage: python -m Janus pull <model>")
         print("Example: python -m Janus pull qwen2.5:0.5b")
         sys.exit(1)
@@ -255,12 +244,10 @@ def handle_pull(args: list) -> None:
 
     try:
         pull_model(model)
-        logger.info(f"Model '{model}' pulled successfully")
-        print(f"[OK] Model '{model}' pulled")
+        handle_action(Pass(f"Model '{model}' pulled"), logger)
 
     except Exception as e:
-        logger.error(f"Failed to pull model: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
 
 def handle_list(args: list) -> None:
@@ -277,14 +264,13 @@ def handle_list(args: list) -> None:
             print(f"  {model['name']:30} {model['size']:>10}  {model['modified']}")
 
     except Exception as e:
-        logger.error(f"Failed to list models: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
 
 def handle_remove(args: list) -> None:
     """Handle the 'remove' command."""
     if len(args) < 1:
-        logger.error("'remove' command requires a model name")
+        handle_action(Fail("'remove' command requires a model name"), logger)
         print("Usage: python -m Janus remove <model>")
         print("Example: python -m Janus remove mercury")
         sys.exit(1)
@@ -294,12 +280,10 @@ def handle_remove(args: list) -> None:
 
     try:
         remove_model(model)
-        logger.info(f"Model '{model}' removed")
-        print(f"[OK] Model '{model}' removed")
+        handle_action(Pass(f"Model '{model}' removed"), logger)
 
     except Exception as e:
-        logger.error(f"Failed to remove model: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
 
 def handle_ask(args: list) -> None:
@@ -308,7 +292,7 @@ def handle_ask(args: list) -> None:
     @todo: Add a check for if the model is installed before attempting to ask it.
     """
     if len(args) < 2:
-        logger.error("'ask' command requires a model name and a prompt")
+        handle_action(Fail("'ask' command requires a model name and a prompt"), logger)
         print("Usage: python -m Janus ask <model> <prompt>")
         print('Example: python -m Janus ask mercury "What is a closure?"')
         sys.exit(1)
@@ -325,12 +309,10 @@ def handle_ask(args: list) -> None:
         print(response.content)
  
     except RuntimeError as e:
-        logger.error(f"Failed to get response from model: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
     except Exception as e:
-        logger.error(f"Unexpected error asking model: {e}")
-        print(f"[X] Unexpected error: {e}")
+        handle_action(Fail("Unexpected error:", e), logger)
         sys.exit(1)
 
 
@@ -456,12 +438,16 @@ def _setup_filesystem_tools(model: str):
         return client, mcp_tools_to_ollama_tools(permitted)
 
     except (MCPConfigError, MCPClientError) as e:
-        logger.warning(f"MCP filesystem tools unavailable: {e}")
-        print(f"[!] MCP filesystem tools unavailable ({e}) - chatting without tools")
+        handle_action(
+            Warn("MCP filesystem tools unavailable:", e, "- chatting without tools"),
+            logger,
+        )
         return None, None
     except Exception as e:
-        logger.warning(f"Unexpected error setting up MCP tools: {e}")
-        print(f"[!] Could not set up MCP tools ({e}) - chatting without tools")
+        handle_action(
+            Warn("Could not set up MCP tools:", e, "- chatting without tools"),
+            logger,
+        )
         return None, None
 
 
@@ -508,7 +494,7 @@ def handle_chat(args: list) -> None:
         UNDERLINE = '\033[4m'
 
     if len(args) < 1:
-        logger.error("'chat' command requires a model name")
+        handle_action(Fail("'chat' command requires a model name"), logger)
         print("Usage: python -m Janus chat <model>")
         print("Example: python -m Janus chat mercury")
         sys.exit(1)
@@ -521,13 +507,12 @@ def handle_chat(args: list) -> None:
     try:
         start_ollama()
     except Exception as e:
-        logger.error(f"Failed to start Ollama server: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
  
     ctx = _get_context()
     if ctx is None:
-        print("[!] No runtime context bound - this chat will not be saved to memory")
+        handle_action(Warn("No runtime context bound - this chat will not be saved to memory"), logger)
 
     from Lares.agent import Agent
     agent = Agent(model)
@@ -541,8 +526,8 @@ def handle_chat(args: list) -> None:
             # Mirrors _setup_filesystem_tools' own prior behavior: a
             # broken/misconfigured MCP setup must never fail the whole
             # chat session - degrade to chatting without tools instead.
-            logger.warning(f"Could not set up MCP tools for '{model}': {e}")
-            print(f"[!] Could not set up MCP tools ({e}) - chatting without tools")
+            handle_action(Warn(f"Could not set up MCP tools for '{model}':", e,
+                               "- chatting without tools"), logger)
             mcp_clients, ollama_tools = [], None
 
     tools_enabled = bool(ollama_tools)
@@ -600,14 +585,14 @@ def handle_chat(args: list) -> None:
             try:
                 user_input = input(f"\n{PrintColors.OKGREEN}You: {PrintColors.ENDC}").strip()
             except (EOFError, KeyboardInterrupt):
-                print("\n[OK] Chat ended")
+                handle_action(Pass("Chat ended"), logger)
                 return
 
             if not user_input:
                 continue
 
             if user_input.lower() in ("exit", "quit"):
-                print("[OK] Chat ended")
+                handle_action(Pass("Chat ended"), logger)
                 return
 
             if user_input.startswith("/"):
@@ -633,14 +618,12 @@ def handle_chat(args: list) -> None:
                 finally:
                     active_spinner["spinner"] = None
             except RuntimeError as e:
-                logger.error(f"Chat request failed: {e}")
-                print(f"[X] Error: {e}")
+                handle_action(Fail("Error:", e), logger)
                 # Drop the unanswered user turn so a retry doesn't duplicate it
                 history.pop()
                 continue
             except Exception as e:
-                logger.error(f"Unexpected error during chat: {e}")
-                print(f"[X] Unexpected error: {e}")
+                handle_action(Fail("Unexpected error:", e), logger)
                 history.pop()
                 continue
 
@@ -688,8 +671,10 @@ def _handle_chat_slash_command(command: str, ctx, history: list,
     if name == "tools":
         # Doesn't need a RuntimeContext - purely reports what's loaded.
         if not tools_enabled or not ollama_tools:
-            print("[!] No MCP tools are enabled for this chat "
-                  "(model has no filesystem access in its profile, or --no-tools was used)")
+            handle_action(Warn(
+                "No MCP tools are enabled for this chat",
+                post_message="(model has no filesystem access in its profile, or --no-tools was used)",
+            ), logger)
             return
         print("\nAvailable MCP tools:")
         for tool in ollama_tools:
@@ -698,7 +683,7 @@ def _handle_chat_slash_command(command: str, ctx, history: list,
         return
  
     if ctx is None:
-        print("[!] No runtime context bound - memory commands are unavailable")
+        handle_action(Warn("No runtime context bound - memory commands are unavailable"), logger)
         return
  
     if name == "save":
@@ -706,14 +691,14 @@ def _handle_chat_slash_command(command: str, ctx, history: list,
         # shutdown() also flips is_running/unloads models, which we don't
         # want mid-chat - re-open the context so the session can continue.
         ctx.is_running = True
-        print("[OK] Saved to disk")
+        handle_action(Pass("Saved to disk"), logger)
  
     elif name == "note":
         if not rest:
             print("Usage: /note <text>")
             return
         ctx.store_conversation_note(rest)
-        print("[OK] Note stored")
+        handle_action(Pass("Note stored"), logger)
  
     elif name == "remember":
         if "=" not in rest:
@@ -725,7 +710,7 @@ def _handle_chat_slash_command(command: str, ctx, history: list,
             print("Usage: /remember <key>=<value>")
             return
         ctx.remember_user_fact(key, value)
-        print(f"[OK] Remembered {key} = {value}")
+        handle_action(Pass(f"Remembered {key} = {value}"), logger)
  
     elif name == "condense":
         keep_recent = 10
@@ -737,9 +722,9 @@ def _handle_chat_slash_command(command: str, ctx, history: list,
                 return
         note = ctx.condense_conversation(keep_recent=keep_recent)
         if note is None:
-            print("[!] Nothing to condense yet")
+            handle_action(Warn("Nothing to condense yet"), logger)
         else:
-            print(f"[OK] Condensed into a note (kept last {keep_recent} turns)")
+            handle_action(Pass(f"Condensed into a note (kept last {keep_recent} turns)"), logger)
  
     elif name == "history":
         num = 10
@@ -757,7 +742,7 @@ def _handle_chat_slash_command(command: str, ctx, history: list,
                 print(f"  {entry.get('role', '?')}: {entry.get('content', '')}")
  
     else:
-        print(f"[X] Unknown command: /{name} (try /help)")
+        handle_action(Fail(f"Unknown command: /{name}", post_message="(try /help)"), logger)
  
  
 def handle_history(args: list) -> None:
@@ -776,7 +761,7 @@ def handle_history(args: list) -> None:
  
     cwd = Path.cwd()
     if not host_marker_exists_at(cwd):
-        print("[!] No initialized Domus host project found in the current directory")
+        handle_action(Warn("No initialized Domus host project found in the current directory"), logger)
         print("    (looked for .domus-host-marker and .domus-AI/ here)")
         print("    Run a command like 'python -m Janus chat <model>' from your project directory first")
         return
@@ -800,11 +785,10 @@ def handle_history(args: list) -> None:
         ctx = RuntimeContext(project_name="LocalAIRuntime")
         started = ctx.startup(suggested_host=cwd, non_interactive=True)
         if not started:
-            print("[X] Could not load saved state")
+            handle_action(Fail("Could not load saved state"), logger)
             return
     except Exception as e:
-        logger.error(f"Failed to load saved state: {e}")
-        print(f"[X] Error loading saved state: {e}")
+        handle_action(Fail("Error loading saved state:", e), logger)
         return
  
     try:
@@ -865,21 +849,18 @@ def handle_doctor():
         status = full_diagnostic()
         print("=" * 50)
         if status:
-            print("[OK] All checks passed")
-            logger.info("Diagnostic checks completed successfully")
+            handle_action(Pass("All checks passed"), logger)
         else:
-            print("[X] Some checks failed")
-            logger.warning("Diagnostic checks completed with issues")
+            handle_action(Warn("Some checks failed"), logger)
         
     except Exception as e:
-        logger.error(f"Diagnostic check failed: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
 
 def handle_mcp(args: list) -> None:
     """Handle the 'mcp' command."""
     if len(args) < 1:
-        logger.error("'mcp' command requires an action")
+        handle_action(Fail("'mcp' command requires an action"), logger)
         print("Usage: python -m Janus mcp <action> [options]")
         print("Example: python -m Janus mcp launch mercury")
         sys.exit(1)
@@ -892,13 +873,13 @@ def handle_mcp(args: list) -> None:
     elif action == "tools":
         handle_mcp_tools(args[1:])
     else:
-        print(f"[!] MCP functionality not yet fully implemented: {action}")
+        handle_action(Warn("MCP functionality not yet fully implemented:", action), logger)
         # TODO: Implement other MCP functionality
  
 def handle_mcp_tools(args: list) -> None:
     """Handle listing the MCP tools a model's profile permits."""
     if len(args) < 1:
-        logger.error("'mcp tools' requires a model name")
+        handle_action(Fail("'mcp tools' requires a model name"), logger)
         print("Usage: python -m Janus mcp tools <model>")
         print("Example: python -m Janus mcp tools Mercury")
         sys.exit(1)
@@ -919,8 +900,7 @@ def handle_mcp_tools(args: list) -> None:
             print(f"  {server}: {rendered}")
 
     except Exception as e:
-        logger.error(f"Failed to list MCP tools: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
  
 def handle_mcp_launch(args: list) -> None:
@@ -930,7 +910,7 @@ def handle_mcp_launch(args: list) -> None:
     @todo: Rename function to reflect it only launching Claude Code
     """
     if len(args) < 1:
-        logger.error("'mcp launch' requires a model name")
+        handle_action(Fail("'mcp launch' requires a model name"), logger)
         print("Usage: python -m Janus mcp launch <model> [--yes]")
         print("Example: python -m Janus mcp launch qwen3.5")
         print("Example: python -m Janus mcp launch gemma4:cloud --yes")
@@ -948,17 +928,14 @@ def handle_mcp_launch(args: list) -> None:
         
         process = ollama_launch_claude(model, auto_yes=auto_yes)
         
-        logger.info(f"Claude Code launched (PID: {process.pid})")
-        print(f"[OK] Claude Code is running (PID: {process.pid})")
+        handle_action(Pass(f"Claude Code is running (PID: {process.pid})"), logger)
         print("   You can now use Claude Code in your terminal!")
         
     except RuntimeError as e:
-        logger.error(f"Failed to launch Claude Code: {e}")
-        print(f"[X] Error: {e}")
+        handle_action(Fail("Error:", e), logger)
         sys.exit(1)
     except Exception as e:
-        logger.error(f"Unexpected error launching Claude Code: {e}")
-        print(f"[X] Unexpected error: {e}")
+        handle_action(Fail("Unexpected error:", e), logger)
         sys.exit(1)
 
 def main() -> int:
@@ -983,7 +960,7 @@ def main() -> int:
             suggested_root = raw_args[idx + 1]
             raw_args = raw_args[:idx] + raw_args[idx + 2:]
         else:
-            print("[X] --root requires a path argument")
+            handle_action(Fail("--root requires a path argument"), logger)
             return 1
 
     command = raw_args[0].lower() if raw_args else ""
@@ -1052,8 +1029,7 @@ def main() -> int:
                 elif command == "mcp":
                     handle_mcp(args)
                 else:
-                    logger.error(f"Unknown command: {command}")
-                    print(f"[X] Unknown command: '{command}'")
+                    handle_action(Fail(f"Unknown command: '{command}'"), logger)
                     print("\nRun 'python -m Janus help' for usage information")
                     return 1  # <- PROPER EXIT CODE
 
@@ -1061,11 +1037,11 @@ def main() -> int:
 
             except KeyboardInterrupt:
                 logger.info("Operation cancelled by user")
-                print("\n[!] Operation cancelled")
+                handle_action(Warn("Operation cancelled"), logger)
                 return 1  # <- GRACEFUL Ctrl+C
             except Exception as e:
                 logger.exception(e, "Unexpected error in main")
-                print(f"\n[X] Unexpected error: {e}")
+                handle_action(Fail("Unexpected error:", e))
                 return 1
             finally:
                 # Pair SHUTDOWN with STARTUP - only when the bus actually started
@@ -1081,7 +1057,7 @@ def main() -> int:
 
     except Exception as e:
         logger.exception(e, "Unexpected error in main")
-        print(f"\n[X] Unexpected error: {e}")
+        handle_action(Fail("Unexpected error:", e))
         return 1
 
 

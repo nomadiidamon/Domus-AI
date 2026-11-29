@@ -79,7 +79,7 @@ class TestStartup:
         get_log_category("Faber.models").info("faber runtime check")
         assert livy.log_file.parent == started_context.logs_dir
         text = livy.log_file.read_text()
-        assert "[Mentis] Runtime context startup complete" in text
+        assert "[Mentis] [OK] Runtime context startup complete" in text
         assert "[Janus] janus runtime check" in text
         assert "[Faber] faber runtime check" in text
 

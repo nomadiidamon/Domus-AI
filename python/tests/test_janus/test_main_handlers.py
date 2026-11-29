@@ -205,6 +205,7 @@ class TestHandleBuild:
 
     def test_terminal_progress_finishes_before_success_message(self):
         import io
+        from Auctor.Stylus.Colors.colors import Colors
         from Hestia.software.installer import InstallActionStatus, InstallProgress
 
         output = io.StringIO()
@@ -222,7 +223,10 @@ class TestHandleBuild:
         text = output.getvalue()
         assert "pulling (50.0%)" in text
         assert "finished (100.0%)" in text
-        assert "\n[OK] Model 'vesta' built successfully\n" in text
+        assert (
+            f"\n{Colors.OKGREEN}[OK] Model 'vesta' built successfully{Colors.ENDC}\n"
+            in text
+        )
 
     def test_exits_1_on_exception(self):
         with patch("Janus.main.build_model", side_effect=RuntimeError("boom")):

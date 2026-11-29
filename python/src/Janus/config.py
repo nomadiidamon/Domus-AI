@@ -1,6 +1,7 @@
 # Reads all configuration files - models.json, ollama.env, claude.json, and runtime.json.
 import os
 from utils import get_log_category
+from errors import Success, handle_result
 from pathlib import Path
 from typing import Dict, Any, Optional
 from dotenv import load_dotenv
@@ -38,12 +39,12 @@ def load_env() -> bool:
             return False
         
         load_dotenv(str(env_file))
-        logger.info(f"Loaded environment from {env_file}")
+        handle_result(Success(f"Loaded environment from {env_file}", value=True), logger)
         _config_cache["ollama_env"] = True
         return True
         
     except Exception as e:
-        logger.error(f"Error loading environment: {e}")
+        handle_result(e, logger, context="Error loading environment")
         return False
 
 def load_models_config() -> Dict[str, Any]:
@@ -59,14 +60,14 @@ def load_models_config() -> Dict[str, Any]:
     try:
         config_dir = _get_config_dir()
     except Exception as e:
-        logger.error(f"Error loading models config: {e}")
+        handle_result(e, logger, context="Error loading models config")
         return {}
 
     models_file = config_dir / "models.json"
     models = load_json(models_file, default={}, logger=logger)
 
     if models:
-        logger.info(f"Loaded {len(models)} model configurations")
+        handle_result(Success(f"Loaded {len(models)} model configurations", value=models), logger)
         _config_cache["models"] = models
 
     return models
@@ -84,14 +85,14 @@ def load_claude_config() -> Dict[str, Any]:
     try:
         config_dir = _get_config_dir()
     except Exception as e:
-        logger.error(f"Error loading Claude config: {e}")
+        handle_result(e, logger, context="Error loading Claude config")
         return {}
 
     claude_file = config_dir / "claude.json"
     config = load_json(claude_file, default={}, logger=logger)
 
     if config:
-        logger.info("Loaded Claude configuration")
+        handle_result(Success("Loaded Claude configuration", value=config), logger)
         _config_cache["claude"] = config
 
     return config
@@ -109,14 +110,14 @@ def load_runtime_config() -> Dict[str, Any]:
     try:
         config_dir = _get_config_dir()
     except Exception as e:
-        logger.error(f"Error loading runtime config: {e}")
+        handle_result(e, logger, context="Error loading runtime config")
         return {}
 
     runtime_file = config_dir / "runtime.json"
     config = load_json(runtime_file, default={}, logger=logger)
 
     if config:
-        logger.info("Loaded runtime configuration")
+        handle_result(Success("Loaded runtime configuration", value=config), logger)
         _config_cache["runtime"] = config
 
     return config

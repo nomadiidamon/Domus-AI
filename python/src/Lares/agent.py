@@ -28,6 +28,7 @@ Nothing else needs touching.
 """
 
 from utils import get_log_category
+from errors import Success, handle_result
 from typing import List, Optional, Tuple
 
 from Custos.mcp import MCPConfigError, filter_tools_for_model, mcp_tools_to_ollama_tools
@@ -274,7 +275,11 @@ class Agent:
 
         result = apply_response_policy(response, self.profile, _retry)
         if result.retried:
-            logger.info(
-                f"Agent '{self.model}': accepted retried reply after '{result.reason}'"
+            handle_result(
+                Success(
+                    f"Agent '{self.model}': accepted retried reply after '{result.reason}'",
+                    value=result.response,
+                ),
+                logger,
             )
         return result.response

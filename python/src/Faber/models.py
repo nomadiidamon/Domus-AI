@@ -6,6 +6,7 @@
 
 import json
 from utils import get_log_category
+from errors import Success, handle_result
 import shlex
 import subprocess
 import urllib.error
@@ -57,7 +58,10 @@ def start_model(model):
     if _context is not None:
         _context.load_model(model, metadata={"model": model, "pid": process.pid})
 
-    logger.info(f"Started model '{model}' with PID '{process.pid}'")
+    handle_result(
+        Success(f"Started model '{model}' with PID '{process.pid}'", value=process),
+        logger,
+    )
 
     return process
 
@@ -249,7 +253,7 @@ def _stream_ollama(endpoint, payload, action, progress=None, timeout=3600, model
 
 def pull_model(model, progress=None):
     _stream_ollama("pull", {"name": model, "stream": True}, f"pull {model}", progress)
-    logger.info(f"Pulled model '{model}'")
+    handle_result(Success(f"Pulled model '{model}'", value=None), logger)
 
 
 def build_model(model, progress=None):
@@ -258,7 +262,7 @@ def build_model(model, progress=None):
         "create", {"model": model, "stream": True}, f"build {model}", progress,
         modelfile_content=modelfile.read_text(encoding="utf-8"),
     )
-    logger.info(f"Built model '{model}' from {modelfile}")
+    handle_result(Success(f"Built model '{model}' from {modelfile}", value=None), logger)
 
 
 def list_models():
@@ -286,4 +290,4 @@ def remove_model(model):
     if get_session(model) is not None:
         stop_session(model)
 
-    logger.info(f"Removed model '{model}'")
+    handle_result(Success(f"Removed model '{model}'", value=None), logger)

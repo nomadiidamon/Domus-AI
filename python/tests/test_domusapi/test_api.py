@@ -16,6 +16,22 @@ import DomusAPI
 pytestmark = pytest.mark.domusapi
 
 
+def test_result_types_and_handler_are_public_api_exports():
+    from errors import (
+        ColorPart, Error, Fail, Pass, Result, Success, Warn, handle_result,
+    )
+
+    assert DomusAPI.Error is Error
+    assert DomusAPI.Success is Success
+    assert DomusAPI.Result is Result
+    assert DomusAPI.handle_result is handle_result
+    assert {"Error", "Success", "Result", "handle_result"}.issubset(DomusAPI.__all__)
+    assert DomusAPI.Pass is Pass
+    assert DomusAPI.Fail is Fail
+    assert DomusAPI.Warn is Warn
+    assert DomusAPI.ColorPart is ColorPart
+
+
 class TestInitShutdown:
     def test_init_starts_context_and_bus_and_binds_faber(self):
         fake_ctx = MagicMock()

@@ -12,6 +12,7 @@ import json
 from unittest.mock import patch, MagicMock
 
 import pytest
+from Auctor.Stylus.Colors.colors import Colors
 
 from Hestia.software.dependency import (
     CheckResult, CustomDependency, DependencyRegistry, DependencyStatus,
@@ -78,6 +79,30 @@ class TestCheckDependencies:
 
         assert all_ok is True
         assert status == {"claude": False}
+
+    def test_missing_required_and_optional_dependencies_use_fail_and_warn(self, capsys):
+        registry = DependencyRegistry()
+        registry.register(CustomDependency(
+            "required-package", lambda: CheckResult(DependencyStatus.MISSING, "required missing"),
+        ))
+        registry.register(CustomDependency(
+            "optional-package", lambda: CheckResult(DependencyStatus.MISSING, "optional missing"),
+            required=False,
+        ))
+
+        with patch("Janus.doctor._build_checker", return_value=registry):
+            all_ok, _ = doctor.check_dependencies()
+
+        output = capsys.readouterr().out
+        assert all_ok is False
+        assert "[X] REQUIRED dependencies missing:" in output
+        assert "[!] OPTIONAL dependencies missing:" in output
+        assert "[X] required-package: required missing" in output
+        assert "[!] optional-package: optional missing (optional)" in output
+        assert f"{Colors.FAIL}[X] required-package: required missing{Colors.ENDC}" in output
+        assert f"{Colors.WARNING}[!] optional-package: optional missing (optional){Colors.ENDC}" in output
+        assert f"{Colors.FAIL}[X] REQUIRED dependencies missing:{Colors.ENDC}" in output
+        assert f"{Colors.WARNING}[!] OPTIONAL dependencies missing:{Colors.ENDC}" in output
 
     def test_incompatible_package_reports_upgrade_instructions(self, monkeypatch, capsys):
         from Hestia.software.dependency import PythonPackageDependency

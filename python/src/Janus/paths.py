@@ -2,6 +2,8 @@
 import os
 from importlib import resources
 from pathlib import Path
+from errors import Fail, Pass, Warn, handle_action
+from utils import get_log_category
 
 _DOMUS_MARKER_NAME = ".domus-marker"
 # ---------------------------------------------------------------------------
@@ -71,6 +73,7 @@ def get_python_requirements_path():
 
 
 _HOST_MARKER_NAME = ".domus-host-marker"
+logger = get_log_category(__name__)
 
 # ---------------------------------------------------------------------------
 # Host project root  (where writable output goes - the project using this runtime)
@@ -235,17 +238,17 @@ def _prompt_for_path(suggested: Path) -> Path:
         raw = input("Enter the full path to your project root: ").strip()
 
         if not raw:
-            print("[!] No path entered, please try again.\n")
+            handle_action(Warn("No path entered, please try again."), logger)
             continue
 
         candidate = Path(raw).resolve()
 
         if not candidate.exists():
-            print(f"[X] Path does not exist: {candidate}\n")
+            handle_action(Fail("Path does not exist:", candidate), logger)
             continue
 
         if not candidate.is_dir():
-            print(f"[X] Path is not a directory: {candidate}\n")
+            handle_action(Fail("Path is not a directory:", candidate), logger)
             continue
 
         # Confirm the new path before accepting
@@ -297,8 +300,8 @@ def initialize_host(suggested: Path | None = None, non_interactive: bool = False
     confirmed = _prompt_for_path(suggested)
     set_host_project_root(confirmed)
  
-    print(f"\n[OK] Host project root set to: {confirmed}")
-    print(f"[OK] Host marker created at:   {confirmed / _HOST_MARKER_NAME}")
+    handle_action(Pass("Host project root set to:", confirmed), logger)
+    handle_action(Pass("Host marker created at:", confirmed / _HOST_MARKER_NAME), logger)
     print()
  
     return confirmed

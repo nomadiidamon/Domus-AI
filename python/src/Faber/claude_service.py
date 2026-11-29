@@ -4,6 +4,7 @@ Handles the Claude Code integration through Ollama.
 
 import subprocess
 from utils import get_log_category
+from errors import Success, handle_result
 from typing import Optional
 
 from Faber.session import create_session, get_session, stop_session
@@ -29,7 +30,7 @@ def ollama_launch_claude(
     existing = get_session(CLAUDE_SESSION_NAME)
 
     if existing:
-        logger.info("Claude Code already running")
+        handle_result(Success("Claude Code already running", value=existing.process), logger)
         return existing.process
 
 
@@ -48,8 +49,9 @@ def ollama_launch_claude(
 
     try:
 
-        logger.info(
-            f"Launching Claude Code through Ollama using {model}"
+        handle_result(
+            Success(f"Launching Claude Code through Ollama using {model}", value=model),
+            logger,
         )
 
 

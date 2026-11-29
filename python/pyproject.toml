@@ -30,7 +30,7 @@ janus = "Janus.main:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-py-modules = ["utils"]
+py-modules = ["utils", "errors"]
 include-package-data = true
 
 [tool.setuptools.packages]
