@@ -4,15 +4,14 @@ Handles all AI Runtime commands. Should be the main entry point for the CLI.
 @todo: Switch to using argparse for command-line argument parsing
 @todo: Abstract handlers into separate modules for better maintainability
 @todo: Create a dispatch table for commands to simplify command handling and improve maintainability.
-@todo: Add a progress tracker for long-running operations like model building and pulling
 """
-import itertools
 import sys
 from utils import get_log_category
 from errors import Fail, Pass, Warn, handle_action
-import threading
-import time
 from typing import Optional
+
+from Auctor.Stylus.Colors.colors import Colors, Style
+from Auctor.Stylus.Spinner import Spinner
 
 from Faber.ollama_service import start_ollama, stop_ollama
 from Faber.session import stop_session, get_status, get_all_sessions
@@ -330,70 +329,6 @@ def _print_chat_help(tools_enabled: bool) -> None:
     )
 
 
-class _Spinner:
-    """
-    Simple terminal 'thinking' indicator for a blocking call (e.g. a chat
-    request that may take a while, especially with tool round-trips).
-
-    Runs a small braille-dot animation on a background thread and
-    overwrites it in place (\\r, no newline) so it never pushes the
-    model's eventual reply down the screen. Used as a context manager:
-
-        with _Spinner("model is thinking"):
-            response = chat_with_model(...)
-
-    Safe to use even when stdout isn't a real terminal (e.g. captured by
-    pytest or piped) - it just prints plain carriage-return-separated
-    frames, which is harmless, not animated-looking, but never corrupts
-    other output since it always clears its own line on stop().
-    """
-
-    _FRAMES = ["[=    ]", "[==   ]", "[===  ]", "[==== ]", "[=====]", "[ ====]", "[  ===]", "[   ==]", "[    =]"]
-    def __init__(self, message: str = "thinking", interval: float = 0.08,
-                 color: str = "", endc: str = ""):
-        self._message = message
-        self._interval = interval
-        self._color = color
-        self._endc = endc
-        self._stop_event = threading.Event()
-        self._thread: Optional[threading.Thread] = None
-
-    def _spin(self) -> None:
-        for frame in itertools.cycle(self._FRAMES):
-            if self._stop_event.is_set():
-                break
-            line = f"\r{self._color}{frame} {self._message}...{self._endc}"
-            sys.stdout.write(line)
-            sys.stdout.flush()
-            self._stop_event.wait(self._interval)
-
-    def start(self) -> "_Spinner":
-        if self._thread is not None:
-            return self
-        self._stop_event.clear()
-        self._thread = threading.Thread(target=self._spin, daemon=True)
-        self._thread.start()
-        return self
-
-    def stop(self) -> None:
-        if self._thread is None:
-            return
-        self._stop_event.set()
-        self._thread.join(timeout=1)
-        self._thread = None
-        # Clear the spinner line so the next print (the reply, or an
-        # error) starts clean rather than appending after the frame.
-        clear_width = len(self._message) + 6
-        sys.stdout.write("\r" + " " * clear_width + "\r")
-        sys.stdout.flush()
-
-    def __enter__(self) -> "_Spinner":
-        return self.start()
-
-    def __exit__(self, exc_type, exc, tb) -> None:
-        self.stop()
-
-
 def _setup_filesystem_tools(model: str):
     """
     If `model`'s MCP profile grants access to the "filesystem" server,
@@ -476,23 +411,6 @@ def handle_chat(args: list) -> None:
     @todo: Add a check for if the model is installed before attempting to ask it.
     """
 
-    class PrintColors:
-        HEADER = '\033[95m'
-
-        FAIL = '\033[91m'
-        WARNING = '\033[93m'
-        
-        OKGREEN = '\033[92m'
-        OKBLUE = '\033[94m'
-        OKCYAN = '\033[96m'
-        OKYELLOW = '\033[93m'
-
-        ENDC = '\033[0m'
-
-        BOLD = '\033[1m'
-        ITALICS = '\033[3m'
-        UNDERLINE = '\033[4m'
-
     if len(args) < 1:
         handle_action(Fail("'chat' command requires a model name"), logger)
         print("Usage: python -m Janus chat <model>")
@@ -535,12 +453,12 @@ def handle_chat(args: list) -> None:
     if tools_enabled:
         permitted_tool_names = agent.permitted_tool_names(ollama_tools)
         print(
-            f"{PrintColors.OKCYAN}[TOOLS] filesystem tools available: {PrintColors.ENDC}"
-            f"{PrintColors.OKGREEN}{', '.join(permitted_tool_names)}{PrintColors.ENDC}"
+            f"{Style('[TOOLS] filesystem tools available: ', Colors.OKCYAN)}"
+            f"{Style(', '.join(permitted_tool_names), Colors.OKGREEN)}"
         )
         print("\n")
 
-    # Holds the active _Spinner (if any) so tool_executor can silence it
+    # Holds the active Spinner (if any) so tool_executor can silence it
     # for the duration of its own prints and restart it afterward -
     # otherwise the spinner's background thread and the tool's [TOOL]
     # prints would interleave into garbled output, since both write to
@@ -557,33 +475,44 @@ def handle_chat(args: list) -> None:
             # likes (hallucination, or prompt injection via file contents
             # it read), so only tools that were actually offered may run.
             if tool_name not in permitted_tool_names:
-                print(f"\n{PrintColors.FAIL}  [TOOL] {tool_name}({arguments})")
-                print(f"  [TOOL] -> DENIED (not permitted for this model's MCP profile){PrintColors.ENDC}")
+                print(f"\n{Style(f'  [TOOL] {tool_name}({arguments})', Colors.FAIL)}")
+                print(Style(
+                    "  [TOOL] -> DENIED (not permitted for this model's MCP profile)",
+                    Colors.FAIL,
+                ))
                 raise PermissionError(
                     f"Tool '{tool_name}' is not permitted for model '{model}'. "
                     f"Available tools: {', '.join(sorted(permitted_tool_names))}"
                 )
-            print(f"\n\n{PrintColors.OKYELLOW}  [TOOL] {tool_name}({arguments}){PrintColors.ENDC}")
+            print(f"\n\n{Style(f'  [TOOL] {tool_name}({arguments})', Colors.OKYELLOW)}")
             result = agent.call_tool(tool_name, arguments)
             truncated = len(result) > 200
             body = result[:200] + "..." if truncated else result
             preview = f"**START TOOL PREVIEW**\n\n{body}\n\n**END TOOL PREVIEW**\n\n"
-            print(f"{PrintColors.OKCYAN}  [TOOL] ->\n{preview}{PrintColors.ENDC}")
+            print(Style(f"  [TOOL] ->\n{preview}", Colors.OKCYAN))
             return result
         finally:
             if spinner is not None:
                 spinner.start()
  
-    print(f"{PrintColors.HEADER}[CHAT] Chatting with '{model}'{PrintColors.ENDC}")
-    print(f"{PrintColors.OKYELLOW}{PrintColors.ITALICS}\tType 'exit' or 'quit' to end (Ctrl+C/Ctrl+D also work){PrintColors.ENDC}")
-    print(f"{PrintColors.OKYELLOW}{PrintColors.ITALICS}\tType /help to see in-chat memory commands\n{PrintColors.ENDC}")
+    print(Style(f"[CHAT] Chatting with '{model}'", Colors.HEADER))
+    print(Style(
+        "\tType 'exit' or 'quit' to end (Ctrl+C/Ctrl+D also work)",
+        Colors.OKYELLOW,
+        Colors.ITALICS,
+    ))
+    print(Style(
+        "\tType /help to see in-chat memory commands\n",
+        Colors.OKYELLOW,
+        Colors.ITALICS,
+    ))
     history: list = []
 
     try:
 
         while True:
             try:
-                user_input = input(f"\n{PrintColors.OKGREEN}You: {PrintColors.ENDC}").strip()
+                user_input = input(f"\n{Style('You: ', Colors.OKGREEN)}").strip()
             except (EOFError, KeyboardInterrupt):
                 handle_action(Pass("Chat ended"), logger)
                 return
@@ -605,8 +534,8 @@ def handle_chat(args: list) -> None:
                 # Agent.chat() never lets Faber record (see its docstring) -
                 # we record exactly the new turn ourselves below, rather
                 # than duplicating every earlier message in history.
-                spinner = _Spinner(f"{model} is thinking",
-                                    color=PrintColors.OKCYAN, endc=PrintColors.ENDC)
+                spinner = Spinner(f"{model} is thinking",
+                                  color=Colors.OKCYAN, endc=Colors.ENDC)
                 active_spinner["spinner"] = spinner
                 try:
                     with spinner:
@@ -643,7 +572,7 @@ def handle_chat(args: list) -> None:
                                           metadata=metadata)
 
             history.append(Message(response.message.role, response.message.content))
-            print(f"\n{PrintColors.OKBLUE}{model}: {PrintColors.ENDC}{response.content}\n")
+            print(f"\n{Style(f'{model}: ', Colors.OKBLUE)}{response.content}\n")
 
             if ctx is not None:
                 ctx.update_ai_memory("user", user_input)

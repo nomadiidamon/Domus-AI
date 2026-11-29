@@ -11,7 +11,6 @@ modules).
 """
 
 import re
-import time
 from unittest.mock import patch, MagicMock
 
 import pytest
@@ -377,6 +376,24 @@ class TestHandleChat:
         assert called_history[0].role == "user"
         assert called_history[0].content == "hello"
         assert "Hi! How can I help?" in capsys.readouterr().out
+
+    def test_uses_auctor_spinner_around_model_call(self):
+        from Auctor.Stylus.Colors.colors import Colors
+
+        with patch("Janus.main.start_ollama"), \
+             patch("Janus.main.Spinner") as spinner_class, \
+             patch("builtins.input", side_effect=["hello", "quit"]), \
+             patch("Lares.agent.faber_chat"):
+            main.handle_chat(["mercury"])
+
+        spinner_class.assert_called_once()
+        args, kwargs = spinner_class.call_args
+        assert args == ("mercury is thinking",)
+        assert kwargs["color"] == Colors.OKCYAN
+        assert kwargs["endc"] == Colors.ENDC
+        spinner = spinner_class.return_value
+        spinner.__enter__.assert_called_once()
+        spinner.__exit__.assert_called_once_with(None, None, None)
  
     def test_keyboard_interrupt_ends_gracefully(self, capsys):
         with patch("Janus.main.start_ollama"), \
@@ -807,6 +824,7 @@ class TestHandleChatWithMCPTools:
         with patch("Janus.main.start_ollama"), \
              patch("Lares.agent.Agent", return_value=fake_agent), \
              patch("Janus.main._get_context", return_value=fake_ctx), \
+               patch("Janus.main.Spinner") as spinner_class, \
              patch("builtins.input", side_effect=["what is the answer?", "quit"]):
             main.handle_chat(["mercury"])
 
@@ -815,6 +833,9 @@ class TestHandleChatWithMCPTools:
         assert "42" in out
         assert "The answer is 42." in out
         fake_agent.call_tool.assert_called_once_with("read_file", {"path": "a.txt"})
+        spinner = spinner_class.return_value
+        spinner.stop.assert_called_once()
+        spinner.start.assert_called_once()
 
     def test_tool_preview_shows_end_marker_even_when_short(self, capsys):
         """A tool result under the 200-char truncation threshold must still
@@ -1227,61 +1248,3 @@ class TestPrintHelp:
         for command in ["start", "stop", "status", "build", "doctor", "mcp", "help"]:
             assert command in captured.out
 
-
-class TestSpinner:
-    """_Spinner is the CLI 'thinking' indicator shown while chat_with_model
-    blocks. These tests cover its lifecycle in isolation (start/stop,
-    idempotence, context-manager cleanup on exception) rather than
-    re-testing handle_chat's wiring, which TestHandleChat already covers
-    the output of."""
-
-    def test_start_runs_a_background_thread(self):
-        spinner = main._Spinner("working", interval=0.01)
-        spinner.start()
-        try:
-            assert spinner._thread is not None
-            assert spinner._thread.is_alive()
-        finally:
-            spinner.stop()
-
-    def test_stop_joins_thread_and_clears_line(self, capsys):
-        spinner = main._Spinner("working", interval=0.01)
-        spinner.start()
-        time.sleep(0.03)  # let it render at least one frame
-        spinner.stop()
-
-        assert spinner._thread is None
-        out = capsys.readouterr().out
-        # Last thing written should be the clear sequence, not a spinner
-        # frame - i.e. output ends with carriage returns/spaces, not a
-        # braille frame character glued to "working...".
-        assert out.endswith("\r")
-
-    def test_double_stop_is_a_noop(self):
-        spinner = main._Spinner("working", interval=0.01)
-        spinner.start()
-        spinner.stop()
-        spinner.stop()  # must not raise
-        assert spinner._thread is None
-
-    def test_context_manager_stops_on_exception(self):
-        spinner = main._Spinner("working", interval=0.01)
-        with pytest.raises(ValueError):
-            with spinner:
-                assert spinner._thread is not None
-                raise ValueError("boom")
-        assert spinner._thread is None
-
-    def test_context_manager_returns_the_spinner(self):
-        with main._Spinner("working", interval=0.01) as spinner:
-            assert isinstance(spinner, main._Spinner)
-
-    def test_start_is_idempotent(self):
-        spinner = main._Spinner("working", interval=0.01)
-        spinner.start()
-        first_thread = spinner._thread
-        spinner.start()  # should not replace the running thread
-        try:
-            assert spinner._thread is first_thread
-        finally:
-            spinner.stop()
