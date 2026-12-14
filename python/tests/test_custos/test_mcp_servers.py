@@ -5,8 +5,8 @@ and the shared stdio server host (DomusMCP/server.py).
 Everything is hermetic: filesystem tools run against tmp_path (via the
 host_project_dir fixture's LOCAL_AI_RUNTIME_HOST), git tools run in a
 throwaway git repo, and fetch never touches the network (urlopen mocked).
-Protocol tests drive ToolServer.handle()/serve() directly - no real
-subprocess is spawned.
+Protocol tests drive ToolServer.handle()/serve() directly; server launch
+tests also exercise real subprocesses.
 """
 
 import io
@@ -537,11 +537,24 @@ class TestServersJsonMatchesLocalServers:
         )["servers"]
 
         for name, spec in servers.items():
-            assert spec["command"] == "python", f"{name} should run locally"
+            assert spec["command"] == "{python}", f"{name} should use the current interpreter"
             module = spec["args"][-1]
             assert module == f"DomusMCP.{name}", f"{name}: args should invoke its package"
             package_dir = Path(__file__).resolve().parents[2] / "src" / "DomusMCP" / name
             assert (package_dir / "__main__.py").is_file(), f"{name}: missing __main__.py"
+
+    @pytest.mark.parametrize("name", ["filesystem", "git", "fetch"])
+    def test_server_starts_without_python_on_path(self, name, host_project_dir, monkeypatch):
+        from pathlib import Path
+        from Custos.mcp import MCPManager
+        from Custos.mcp_client import MCPClient
+
+        monkeypatch.setenv("PATH", str(host_project_dir))
+        monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2] / "src"))
+        config = MCPManager().get_server_config(name)
+
+        with MCPClient(name, config) as client:
+            assert client.list_tools()
 
     def test_every_profile_tool_has_a_matching_implementation(self):
         import json as _json

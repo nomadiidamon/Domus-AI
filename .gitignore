@@ -13,7 +13,6 @@ dist/
 test-output.log
 
 
-
 # VS_CODE
 .vscode/
 
@@ -22,3 +21,6 @@ test-output.log
 .domus-AI/
 .domus-host-marker
 
+
+# MacOS
+.DS_Store

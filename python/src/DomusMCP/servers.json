@@ -1,21 +1,21 @@
 {
   "servers": {
     "filesystem": {
-      "command": "python",
+      "command": "{python}",
       "args": ["-m", "DomusMCP.filesystem"],
       "env": {},
       "transport": "stdio",
       "description": "Read/write access to project files within the host project root."
     },
     "git": {
-      "command": "python",
+      "command": "{python}",
       "args": ["-m", "DomusMCP.git"],
       "env": {},
       "transport": "stdio",
       "description": "Git operations on the host project repository."
     },
     "fetch": {
-      "command": "python",
+      "command": "{python}",
       "args": ["-m", "DomusMCP.fetch"],
       "env": {},
       "transport": "stdio",

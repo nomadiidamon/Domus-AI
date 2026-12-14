@@ -23,6 +23,7 @@ this pipe. See mcp/confirmation.py.
 """
 
 import json
+import sys
 from utils import get_log_category
 from errors import Success, handle_result
 import subprocess
@@ -88,6 +89,13 @@ class MCPClient:
             raise MCPClientError(
                 f"MCP server '{self.server_name}' has no 'command' in servers.json"
             )
+        if command == "{python}":
+            command = sys.executable
+            if not command:
+                raise MCPClientError(
+                    f"Cannot launch MCP server '{self.server_name}': "
+                    "the current Python interpreter path is unavailable"
+                )
 
         full_env = os.environ.copy()
         full_env.update(self._config.get("env", {}))

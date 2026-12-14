@@ -14,7 +14,7 @@ Run a server from an environment where the Domus-AI `src/` packages are importab
 | `git` | `python -m DomusMCP.git` | Inspect and modify the host repository's Git state. |
 | `fetch` | `python -m DomusMCP.fetch` | Fetch text from HTTP(S) URLs. |
 
-`servers.json` supplies `command`, `args`, optional `env`, `transport`, and `description` for each server. The host project root is read from `LOCAL_AI_RUNTIME_HOST`; standalone use falls back to the process working directory. Filesystem paths are resolved against that root and rejected if they escape it. Git commands run with that root as their working directory.
+`servers.json` supplies `command`, `args`, optional `env`, `transport`, and `description` for each server. The special command `{python}` uses the Python interpreter running Janus, including its virtual environment; other commands are executed as configured. The host project root is read from `LOCAL_AI_RUNTIME_HOST`; standalone use falls back to the process working directory. Filesystem paths are resolved against that root and rejected if they escape it. Git commands run with that root as their working directory.
 
 ## MCP transport
 
